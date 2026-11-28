@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and lower: the same exclusions for a backup (data_extraction_rules.xml covers Android 12 and later). -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="touchque_sdk.xml" />
+    <exclude domain="sharedpref" path="touchque_sdk_coaching.xml" />
+    <exclude domain="sharedpref" path="touchque_sdk_second_thought.xml" />
+    <exclude domain="sharedpref" path="touchque_sdk_time.xml" />
+    <exclude domain="file" path="touchque_sdk_logo" />
+</full-backup-content>

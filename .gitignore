@@ -1,0 +1,52 @@
+# Gradle and Android build outputs
+.gradle/
+.kotlin/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.hprof
+
+# Machine-specific: the Android SDK path (Android Studio writes it)
+local.properties
+
+# Secrets and signing material: never commit them (keystores, private keys, push credentials, the Firebase
+# service account you may give Touchque, GnuPG keys)
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.p8
+*.pem
+*.key
+*.gpg
+*.asc
+secring.*
+keystore.properties
+signing.properties
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*firebase-adminsdk*.json
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.fleet/
+.classpath
+.project
+.settings/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
