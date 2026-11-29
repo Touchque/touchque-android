@@ -208,8 +208,7 @@ Each request needs a push to reach a phone whose app is in the background.
 Choose who sends it:
 
 - **Touchque sends it.** Give Touchque your Firebase service account once: on
-  the Push tab of the Touchque dashboard's Mobile SDK page (Customer products →
-  Mobile SDK), or with `PUT /mobile/settings` and `fcm.serviceAccount` from
+  the Push tab of the Touchque dashboard's Mobile SDK page, or with `PUT /mobile/settings` and `fcm.serviceAccount` from
   your backend. It is stored sealed and never returned. Touchque then sends the
   FCM message itself: a notification Android shows while your app is in the
   background, plus the `touchque` data.
