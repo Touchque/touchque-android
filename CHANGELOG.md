@@ -30,4 +30,5 @@ First release of the Touchque Mobile SDK for Android (`com.touchque:touchque-and
 - **`com.touchque.sdk.bridge`**: one string-keyed API over the SDK and its screens, used by `@touchque/react-native` and `touchque_flutter`. Every refused outcome carries `retryable`, and failures keep the SDK's stable codes.
 - The `example/` Demo Shop app and its backend, `example/backend/server.mjs`.
 
+[1.0.1]: https://github.com/Touchque/touchque-android/releases/tag/1.0.1
 [1.0.0]: https://github.com/Touchque/touchque-android/releases/tag/1.0.0
