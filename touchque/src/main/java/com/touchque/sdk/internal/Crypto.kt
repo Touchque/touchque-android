@@ -222,6 +222,37 @@ internal object VishingShield {
         val isCoaching: Boolean get() = call == Call.ACTIVE || call == Call.RECENT || capture == Flag.ON || remote == Flag.ON
     }
 
+    /**
+     * What the app remembers about calls. Same rule as the server's `callStateFromLooks` (shared
+     * vectors, "callState"): an app that is not running does not see a call end, so when it next
+     * looks and the call is gone, the end is dated to the last look that still saw the call, never
+     * to the wake-up. Otherwise a call from hours ago reads as "recent" right after the app opens.
+     * Times are Unix milliseconds.
+     */
+    data class CallMemory(
+        val wasActive: Boolean = false,
+        /** Last moment a connected call was seen */
+        val lastSeenActiveAt: Long? = null,
+        /** Stored end of the last call */
+        val lastEndedAt: Long? = null,
+    ) {
+        /** One look: the new memory, and the end this look recorded (a call seen gone), if any. */
+        fun look(active: Boolean, nowMs: Long): Pair<CallMemory, Long?> = when {
+            active -> copy(wasActive = true, lastSeenActiveAt = nowMs) to null
+            !wasActive -> this to null
+            // A flag left by an older build has no time: when that call ended is unknown, so no end is recorded.
+            lastSeenActiveAt == null -> copy(wasActive = false) to null
+            else -> copy(wasActive = false, lastEndedAt = lastSeenActiveAt) to lastSeenActiveAt
+        }
+
+        /** The call bucket at [nowMs]; [quiet] is what "no call in the window" reads as (NONE, or NA where calls cannot be seen). */
+        fun callState(active: Boolean, nowMs: Long, quiet: Call = Call.NONE): Call {
+            if (active) return Call.ACTIVE
+            val ended = lastEndedAt ?: return quiet
+            return if (nowMs - ended in 0..RECENT_CALL_WINDOW_MS) Call.RECENT else quiet
+        }
+    }
+
     fun ctxMessage(requestId: String, ctx: String) = listOf("touchque-ctx:v1", requestId, ctx).joinToString("\n")
     fun reconfirmMessage(requestId: String, ctx: String) = listOf("touchque-reconfirm:v1", requestId, ctx).joinToString("\n")
     fun revokeMessage(requestId: String, reason: String) = listOf("touchque-revoke:v1", requestId, reason).joinToString("\n")

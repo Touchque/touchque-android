@@ -54,6 +54,31 @@ class VectorsTest {
     }
 
     @Test
+    fun callBucketFromLooks() {
+        val callState = fixture("vishing-shield-vectors.json").getJSONObject("callState")
+        assertEquals(VishingShield.RECENT_CALL_WINDOW_MS, callState.getLong("windowSeconds") * 1000)
+        val cases = callState.getJSONArray("cases")
+        assert(cases.length() > 0)
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val name = c.getString("name")
+            val looks = c.getJSONArray("looks")
+            var memory = VishingShield.CallMemory()
+            for (j in 0 until looks.length()) {
+                val look = looks.getJSONObject(j)
+                memory = memory.look(look.getBoolean("active"), look.getLong("at") * 1000).first
+            }
+            val last = looks.getJSONObject(looks.length() - 1)
+            val expected = c.getJSONObject("expected")
+            assertEquals(name, expected.getString("call"), memory.callState(last.getBoolean("active"), last.getLong("at") * 1000).wire)
+            assertEquals(name, if (expected.isNull("endedAt")) null else expected.getLong("endedAt") * 1000, memory.lastEndedAt)
+        }
+        val (legacy, ended) = VishingShield.CallMemory(wasActive = true).look(false, 1_000_000L)
+        assertNull(ended)
+        assertEquals(VishingShield.Call.NONE, legacy.callState(false, 1_000_000L))
+    }
+
+    @Test
     fun offlineKeyCodesAndTotp() {
         val v = fixture("offline-sign-vectors.json")
         val dk = v.getJSONObject("deviceKey")

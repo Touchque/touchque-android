@@ -10,6 +10,8 @@ import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.os.Build
 import android.os.Debug
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.biometric.BiometricManager
@@ -32,11 +34,23 @@ import java.util.concurrent.CopyOnWriteArraySet
 internal object CoachingSignals {
     private const val KEY_LAST_ENDED = "last_call_ended_at"
     private const val KEY_WAS_ACTIVE = "call_was_active"
+    private const val KEY_LAST_SEEN_ACTIVE = "call_last_seen_active_at"
+    private const val HEARTBEAT_MS = 15_000L
     private const val SCREENSHOT_WINDOW_MS = 120_000L
 
     @Volatile private var appContext: Context? = null
     @Volatile private var prefs: SharedPreferences? = null
     private val callEndedListeners = CopyOnWriteArraySet<() -> Unit>()
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    @Volatile private var heartbeatOn = false
+    /** While a call is on and the process runs, its last-seen time stays fresh; a frozen or killed process stops looking. */
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            if (!heartbeatOn) return
+            refresh()
+            if (heartbeatOn) mainHandler.postDelayed(this, HEARTBEAT_MS)
+        }
+    }
     @Volatile var recordingVisible: Boolean? = null
     @Volatile private var lastScreenshotAt = 0L
     /** DEBUG: "active" | "recent" simulates a call (emulator end-to-end tests). */
@@ -62,29 +76,46 @@ internal object CoachingSignals {
         return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION || mode in 4..6
     }
 
-    fun lastCallEndedAt(): Long? = prefs?.getLong(KEY_LAST_ENDED, 0L)?.takeIf { it > 0 }
+    fun lastCallEndedAt(): Long? = prefs?.let { memoryOf(it).lastEndedAt }
 
+    private fun memoryOf(p: SharedPreferences) = VishingShield.CallMemory(
+        wasActive = p.getBoolean(KEY_WAS_ACTIVE, false),
+        lastSeenActiveAt = p.getLong(KEY_LAST_SEEN_ACTIVE, 0L).takeIf { it > 0 },
+        lastEndedAt = p.getLong(KEY_LAST_ENDED, 0L).takeIf { it > 0 },
+    )
+
+    /** Looks at the call state: a call seen gone gets its end dated to its last look (VishingShield.CallMemory). */
     @Synchronized
-    fun refresh(): Boolean {
+    fun refresh(now: Long = System.currentTimeMillis()): Boolean {
         val active = isCallActive()
         val p = prefs ?: return active
-        if (active) {
-            if (!p.getBoolean(KEY_WAS_ACTIVE, false)) p.edit().putBoolean(KEY_WAS_ACTIVE, true).apply()
-        } else if (p.getBoolean(KEY_WAS_ACTIVE, false)) {
-            p.edit().putBoolean(KEY_WAS_ACTIVE, false).putLong(KEY_LAST_ENDED, System.currentTimeMillis()).apply()
-            callEndedListeners.forEach { runCatching { it() } }
+        val before = memoryOf(p)
+        val (after, ended) = before.look(active, now)
+        if (after != before) {
+            p.edit()
+                .putBoolean(KEY_WAS_ACTIVE, after.wasActive)
+                .putLong(KEY_LAST_SEEN_ACTIVE, after.lastSeenActiveAt ?: 0L)
+                .putLong(KEY_LAST_ENDED, after.lastEndedAt ?: 0L)
+                .apply()
         }
+        setHeartbeat(active)
+        // An end outside the window is an old call seen gone on a later look: nothing to ask about.
+        if (ended != null && now - ended <= VishingShield.RECENT_CALL_WINDOW_MS) callEndedListeners.forEach { runCatching { it() } }
         return active
     }
 
+    private fun setHeartbeat(on: Boolean) {
+        if (on == heartbeatOn) return
+        heartbeatOn = on
+        if (on) mainHandler.postDelayed(heartbeat, HEARTBEAT_MS) else mainHandler.removeCallbacks(heartbeat)
+    }
+
     fun snapshot(now: Long = System.currentTimeMillis()): VishingShield.Context {
-        val active = refresh()
-        val ended = lastCallEndedAt()
+        val active = refresh(now)
+        val quiet = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) VishingShield.Call.NONE else VishingShield.Call.NA
         val call = when {
-            active -> VishingShield.Call.ACTIVE
-            simulatedCall == "recent" || (ended != null && now - ended in 0..VishingShield.RECENT_CALL_WINDOW_MS) -> VishingShield.Call.RECENT
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> VishingShield.Call.NONE
-            else -> VishingShield.Call.NA
+            simulatedCall == "recent" && !active -> VishingShield.Call.RECENT
+            else -> prefs?.let { memoryOf(it).callState(active, now, quiet) } ?: if (active) VishingShield.Call.ACTIVE else quiet
         }
         return VishingShield.Context(call, captureState(now), remoteState())
     }
