@@ -81,7 +81,7 @@ From Maven Central:
 ```kotlin
 // build.gradle.kts
 dependencies {
-    implementation("com.touchque:touchque-android:1.0.1")
+    implementation("com.touchque:touchque-android:1.0.0")
 }
 ```
 
